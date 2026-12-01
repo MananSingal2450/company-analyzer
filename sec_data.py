@@ -1,9 +1,14 @@
+import json
+from pathlib import Path
+
 import requests
 
 # The SEC requires a User-Agent header with your name and email
 HEADERS = {"User-Agent": "Manan Singal msingal2005@gmail.com"}
 
 TICKER_URL = "https://www.sec.gov/files/company_tickers.json"
+FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+RAW_DIR = Path("data/raw")
 
 
 def get_ticker_map():
@@ -32,9 +37,54 @@ def lookup_company(ticker):
     return companies[ticker]
 
 
+def get_company_facts(cik):
+    """Download every reported financial fact for a company."""
+    url = FACTS_URL.format(cik=cik)
+    response = requests.get(url, headers=HEADERS, timeout=30)
+    response.raise_for_status()
+    return response.json()
+
+
+def save_raw_facts(ticker, facts):
+    """Save the raw JSON to data/raw so we can look through it."""
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    path = RAW_DIR / f"{ticker.upper()}.json"
+    with open(path, "w") as file:
+        json.dump(facts, file, indent=2)
+    return path
+
+
 if __name__ == "__main__":
-    for test_ticker in ["AAPL", "MSFT", "nke", "FAKE"]:
-        try:
-            print(test_ticker, lookup_company(test_ticker))
-        except ValueError as error:
-            print(error)
+    ticker = "AAPL"
+
+    company = lookup_company(ticker)
+    print(f"Found {company['name']} (CIK {company['cik']})")
+
+    facts = get_company_facts(company["cik"])
+    path = save_raw_facts(ticker, facts)
+    print(f"Saved raw data to {path}")
+
+    us_gaap = facts["facts"]["us-gaap"]
+    print(f"Number of financial items reported: {len(us_gaap)}\n")
+
+    # Quick look at a few items to see what the data looks like
+    test_tags = [
+        "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "NetIncomeLoss",
+        "Assets",
+    ]
+
+    for tag in test_tags:
+        if tag not in us_gaap:
+            print(f"{tag}: not reported by this company")
+            continue
+
+        entries = us_gaap[tag]["units"]["USD"]
+        annual = [e for e in entries if e.get("form") == "10-K" and e.get("fp") == "FY"]
+
+        if annual:
+            latest = annual[-1]
+            print(f"{tag}: ${latest['val']:,} for period ending {latest['end']}")
+        else:
+            print(f"{tag}: no annual values found")
