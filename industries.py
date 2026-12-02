@@ -1,0 +1,68 @@
+# Line items and SEC tags for standard (non-financial) companies.
+# Each line item maps to a list of possible tags, in order of preference.
+STANDARD_TAGS = {
+    "revenue": [
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "Revenues",
+        "SalesRevenueNet",
+    ],
+    "gross_profit": ["GrossProfit"],
+    "operating_income": ["OperatingIncomeLoss"],
+    "sga": ["SellingGeneralAndAdministrativeExpense"],
+    "net_income": ["NetIncomeLoss"],
+    "operating_cash_flow": ["NetCashProvidedByUsedInOperatingActivities"],
+    "total_assets": ["Assets"],
+    "total_liabilities": ["Liabilities"],
+    "equity": ["StockholdersEquity"],
+    "cash": ["CashAndCashEquivalentsAtCarryingValue"],
+    "long_term_debt": ["LongTermDebtNoncurrent", "LongTermDebt"],
+}
+
+# Balance sheet items are a snapshot on one day, not a full year
+STANDARD_INSTANT_ITEMS = {
+    "total_assets",
+    "total_liabilities",
+    "equity",
+    "cash",
+    "long_term_debt",
+}
+
+# Every industry the app knows about. To add banks later, fill in
+# their tags and instant items and flip supported to True.
+INDUSTRIES = {
+    "standard": {
+        "label": "Standard (non-financial) companies",
+        "tags": STANDARD_TAGS,
+        "instant_items": STANDARD_INSTANT_ITEMS,
+        "supported": True,
+    },
+    "financial": {
+        "label": "Banks and financial companies",
+        "tags": {},
+        "instant_items": set(),
+        "supported": False,
+    },
+}
+
+
+class UnsupportedIndustryError(Exception):
+    """Raised when someone looks up a company the app can't analyze yet."""
+
+
+def classify_industry(sic):
+    """Turn an SEC industry code (SIC) into one of our industry groups."""
+    if not sic:
+        return "standard"
+
+    sic = int(sic)
+    if 6000 <= sic <= 6799:
+        return "financial"
+
+    return "standard"
+
+
+def check_supported(industry):
+    """Raise an error if the app doesn't support this industry yet."""
+    if not INDUSTRIES[industry]["supported"]:
+        label = INDUSTRIES[industry]["label"]
+        raise UnsupportedIndustryError(f"{label} aren't supported yet.")

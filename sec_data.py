@@ -8,6 +8,7 @@ HEADERS = {"User-Agent": "Manan Singal msingal2005@gmail.com"}
 
 TICKER_URL = "https://www.sec.gov/files/company_tickers.json"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
 RAW_DIR = Path("data/raw")
 
 
@@ -44,6 +45,17 @@ def get_company_facts(cik):
     response.raise_for_status()
     return response.json()
 
+def get_company_profile(cik):
+    """Get a company's industry code and description from the SEC."""
+    url = SUBMISSIONS_URL.format(cik=cik)
+    response = requests.get(url, headers=HEADERS, timeout=30)
+    response.raise_for_status()
+    data = response.json()
+
+    return {
+        "sic": data.get("sic"),
+        "industry_description": data.get("sicDescription"),
+    }
 
 def save_raw_facts(ticker, facts):
     """Save the raw JSON to data/raw so we can look through it."""
