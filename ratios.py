@@ -1,5 +1,5 @@
 import pandas as pd
-
+from formatting import format_value
 from industries import check_supported
 
 # Every ratio, grouped for the dashboard, with how it should be displayed
@@ -30,6 +30,8 @@ RATIOS = {
     },
 }
 
+# Every ratio name mapped to how it should be displayed
+RATIO_KINDS = {name: kind for group in RATIOS.values() for name, kind in group.items()}
 
 def safe_divide(numerator, denominator):
     """Divide, but return NaN when the denominator is zero, negative or missing."""
@@ -94,16 +96,6 @@ def calculate_ratios(table, industry="standard"):
     check_supported(industry)
     return RATIO_FUNCTIONS[industry](table)
 
-
-def format_value(value, kind):
-    """Turn a number into readable text like 25.3%, 1.87x or $98.8B."""
-    if pd.isna(value):
-        return "n/a"
-    if kind == "percent":
-        return f"{value * 100:.1f}%"
-    if kind == "multiple":
-        return f"{value:.2f}x"
-    return f"${value / 1e9:.1f}B"
 
 
 def format_ratios(ratios):

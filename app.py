@@ -3,26 +3,12 @@ import streamlit as st
 
 from industries import UnsupportedIndustryError
 from pipeline import get_financials
-from ratios import RATIOS, calculate_ratios, format_ratios, format_value
+from formatting import format_value, label
+from ratios import RATIO_KINDS, RATIOS, calculate_ratios, format_ratios
 
 st.set_page_config(page_title="Company Analyzer", page_icon="📊", layout="wide")
 
-# Display names for anything that doesn't read well automatically
-LABEL_OVERRIDES = {
-    "sga": "SG&A",
-    "capex": "Capex",
-    "roe": "ROE",
-    "roa": "ROA",
-    "fcf_margin": "FCF Margin",
-}
 
-# Every ratio name mapped to how it should be displayed
-RATIO_KINDS = {name: kind for group in RATIOS.values() for name, kind in group.items()}
-
-
-def label(name):
-    """Turn a column name like net_income into Net Income."""
-    return LABEL_OVERRIDES.get(name, name.replace("_", " ").title())
 
 
 def delta(value):
