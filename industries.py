@@ -11,20 +11,28 @@ STANDARD_TAGS = {
     "sga": ["SellingGeneralAndAdministrativeExpense"],
     "net_income": ["NetIncomeLoss"],
     "operating_cash_flow": ["NetCashProvidedByUsedInOperatingActivities"],
+    "capex": ["PaymentsToAcquirePropertyPlantAndEquipment"],
     "total_assets": ["Assets"],
+    "current_assets": ["AssetsCurrent"],
     "total_liabilities": ["Liabilities"],
+    "current_liabilities": ["LiabilitiesCurrent"],
     "equity": ["StockholdersEquity"],
     "cash": ["CashAndCashEquivalentsAtCarryingValue"],
     "long_term_debt": ["LongTermDebtNoncurrent", "LongTermDebt"],
+    "short_term_debt": ["LongTermDebtCurrent"],
+    "short_term_borrowings": ["CommercialPaper", "ShortTermBorrowings"],
 }
 
-# Balance sheet items are a snapshot on one day, not a full year
 STANDARD_INSTANT_ITEMS = {
     "total_assets",
+    "current_assets",
     "total_liabilities",
+    "current_liabilities",
     "equity",
     "cash",
     "long_term_debt",
+    "short_term_debt",
+    "short_term_borrowings",
 }
 
 # Every industry the app knows about. To add banks later, fill in
