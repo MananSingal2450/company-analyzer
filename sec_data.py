@@ -1,26 +1,12 @@
-import os
 import json
 from pathlib import Path
+from config import get_secret
+
 
 import requests
 
-# The SEC requires a User-Agent header with your name and email
-def get_user_agent():
-    """Get the SEC contact info from an environment variable or Streamlit secrets."""
-    agent = os.environ.get("SEC_USER_AGENT")
-    if agent:
-        return agent
 
-    try:
-        import streamlit as st
-        return st.secrets["SEC_USER_AGENT"]
-    except Exception:
-        raise RuntimeError(
-            "Set SEC_USER_AGENT to your name and email, like 'Jane Doe jane@example.com'."
-        )
-
-
-HEADERS = {"User-Agent": get_user_agent()}
+HEADERS = {"User-Agent": get_secret("SEC_USER_AGENT")}
 
 TICKER_URL = "https://www.sec.gov/files/company_tickers.json"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
