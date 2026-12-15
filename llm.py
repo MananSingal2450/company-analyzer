@@ -35,10 +35,11 @@ def ask_claude(prompt, system=None, max_tokens=2000):
     ) / 1_000_000
 
     return {
-        "text": response.content[0].text,
+        "text": "".join(block.text for block in response.content if block.type == "text"),
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "cost": cost,
+        "stop_reason": response.stop_reason,
     }
 
 

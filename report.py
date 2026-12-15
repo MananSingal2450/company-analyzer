@@ -1,5 +1,6 @@
 import pandas as pd
-
+from llm import ask_claude
+from prompts import SYSTEM_PROMPT, build_user_prompt
 from formatting import format_value, label
 from ratios import RATIO_KINDS, RATIOS, add_total_debt
 
@@ -35,6 +36,28 @@ CHANGE_LINE_ITEMS = [
     "total_debt",
     "cash",
 ]
+
+# Items to describe highs, lows and streaks for
+TREND_ITEMS = [
+    "revenue",
+    "revenue_growth",
+    "net_income",
+    "gross_margin",
+    "operating_margin",
+    "net_margin",
+    "roe",
+    "roa",
+    "free_cash_flow",
+    "fcf_margin",
+    "capex",
+    "total_debt",
+    "debt_to_equity",
+    "current_ratio",
+    "cash_ratio",
+]
+
+NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
+                6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
 
 
 def value_kind(name):
@@ -127,16 +150,144 @@ def build_change_facts(data):
 
     return facts
 
+def join_years(periods):
+    """Turn a list of dates into text like FY2022, FY2023 and FY2024."""
+    years = [fiscal_year(p) for p in periods]
+    if len(years) == 1:
+        return years[0]
+    return ", ".join(years[:-1]) + " and " + years[-1]
 
-def render_fact_sheet(company, data, change_facts):
+
+def describe_extremes(data, name):
+    """Say where the latest year sits compared with the whole period."""
+    series = data[name].dropna()
+    if len(series) < 3:
+        return None
+
+    latest = series.index[-1]
+    item = label(name)
+    if series.idxmax() == latest:
+        return f"{item} in {fiscal_year(latest)} was the highest of the period."
+    if series.idxmin() == latest:
+        return f"{item} in {fiscal_year(latest)} was the lowest of the period."
+    return (
+        f"{item} was highest in {fiscal_year(series.idxmax())} "
+        f"and lowest in {fiscal_year(series.idxmin())}."
+    )
+
+
+def describe_streak(data, name):
+    """Say if an item moved the same direction for several years in a row."""
+    series = data[name].dropna()
+    changes = series.diff().dropna().tolist()
+    if len(changes) < 2 or changes[-1] == 0:
+        return None
+
+    rising = changes[-1] > 0
+    count = 0
+    for change in reversed(changes):
+        if (change > 0) == rising and change != 0:
+            count += 1
+        else:
+            break
+
+    if count < 2:
+        return None
+
+    word = "rose" if rising else "fell"
+    if count == 2:
+        when = f"in both {fiscal_year(series.index[-2])} and {fiscal_year(series.index[-1])}"
+    else:
+        when = (
+            f"in each of the last {NUMBER_WORDS.get(count, count)} fiscal years, "
+            f"{fiscal_year(series.index[-count])} through {fiscal_year(series.index[-1])}"
+        )
+    return f"{label(name)} {word} year over year {when}."
+
+
+def describe_comparisons(data):
+    """Precalculate the comparisons an analyst would want to make."""
+    notes = []
+    latest = data.index[-1]
+    year = fiscal_year(latest)
+
+    # Cash versus total debt in the latest year
+    cash, debt = data.loc[latest, "cash"], data.loc[latest, "total_debt"]
+    if pd.notna(cash) and pd.notna(debt):
+        relation = "above" if cash > debt else "below"
+        notes.append(
+            f"In {year}, cash ({format_value(cash, 'dollars')}) was {relation} "
+            f"total debt ({format_value(debt, 'dollars')})."
+        )
+    # Cash versus total debt in every year
+    cash_debt = data[["cash", "total_debt"]].dropna()
+    if not cash_debt.empty:
+        below = [p for p in cash_debt.index if cash_debt.loc[p, "cash"] < cash_debt.loc[p, "total_debt"]]
+        if not below:
+            notes.append("Cash exceeded total debt in every year shown.")
+        elif len(below) == len(cash_debt):
+            notes.append("Cash was below total debt in every year shown.")
+        else:
+            notes.append(f"Cash was below total debt in {join_years(below)}.")
+
+    # Operating cash flow versus net income in every year
+    both = data[["operating_cash_flow", "net_income"]].dropna()
+    if not both.empty:
+        below = [p for p in both.index if both.loc[p, "operating_cash_flow"] < both.loc[p, "net_income"]]
+        if below:
+            notes.append(f"Operating cash flow was below net income in {join_years(below)}.")
+        else:
+            notes.append("Operating cash flow exceeded net income in every year shown.")
+
+    # Current assets versus current liabilities
+    short = [p for p in data.index if data.loc[p, "current_assets"] < data.loc[p, "current_liabilities"]]
+    if short:
+        notes.append(f"Current liabilities exceeded current assets in {join_years(short)}.")
+
+    # Equity problems that distort ROE
+    negative = [p for p in data.index if data.loc[p, "equity"] <= 0]
+    if negative:
+        notes.append(
+            f"Equity was zero or negative in {join_years(negative)}, so ROE and debt to "
+            "equity are not meaningful for those years."
+        )
+
+    thin = [
+        p for p in data.index
+        if data.loc[p, "equity"] > 0 and data.loc[p, "total_assets"] > 3 * data.loc[p, "equity"]
+    ]
+    if thin:
+        notes.append(
+            f"Total assets were more than three times equity in {join_years(thin)}, so ROE "
+            "is inflated by a small equity base in those years and should be read alongside ROA."
+        )
+
+    return notes
+
+
+def build_observations(data):
+    """Every comparison and pattern the report is allowed to claim."""
+    notes = []
+    for name in TREND_ITEMS:
+        for describe in (describe_extremes, describe_streak):
+            note = describe(data, name)
+            if note:
+                notes.append(note)
+    notes.extend(describe_comparisons(data))
+    return notes
+
+def render_fact_sheet(company, data, change_facts, observations):
     """Write the fact sheet as compact text tables for the AI to read."""
     years = [fiscal_year(p) for p in data.index]
+    span = len(years) - 1
 
     lines = [
         f"Company: {company['name']} ({company['ticker']})",
         f"Industry: {company['industry_description']}",
         f"Fiscal years covered: {years[0]} to {years[-1]} "
         f"(latest fiscal year ended {data.index[-1]})",
+        f"Changes from {years[0]} to {years[-1]} cover "
+        f"{NUMBER_WORDS.get(span, span)} years of change.",
         "All dollar figures are in USD.",
     ]
 
@@ -154,6 +305,11 @@ def render_fact_sheet(company, data, change_facts):
     for fact in change_facts:
         lines.append(f"- {fact['label']}, {fact['period']}: {fact['display']}")
 
+    lines.append("")
+    lines.append("## Observations")
+    for note in observations:
+        lines.append(f"- {note}")
+
     return "\n".join(lines)
 
 
@@ -163,27 +319,42 @@ def build_fact_sheet(company, table, ratios):
 
     year_facts = build_year_facts(data)
     change_facts = build_change_facts(data)
+    observations = build_observations(data)
 
     return {
         "company": company["name"],
         "ticker": company["ticker"],
         "years": [fiscal_year(p) for p in data.index],
         "facts": year_facts + change_facts,
-        "text": render_fact_sheet(company, data, change_facts),
+        "observations": observations,
+        "text": render_fact_sheet(company, data, change_facts, observations),
     }
 
+def generate_report(sheet):
+    """Send the fact sheet to Claude and return the report with usage and cost."""
+    return ask_claude(
+        build_user_prompt(sheet),
+        system=SYSTEM_PROMPT,
+        max_tokens=8000,
+    )
 
 if __name__ == "__main__":
+    import sys
+
     from pipeline import get_financials
     from ratios import calculate_ratios
 
-    company, table, source = get_financials("AAPL")
+    ticker = sys.argv[1] if len(sys.argv) > 1 else "AAPL"
+
+    company, table, source = get_financials(ticker)
     ratios = calculate_ratios(table, company["industry"])
     sheet = build_fact_sheet(company, table, ratios)
 
-    print(sheet["text"])
-    print(f"\n{len(sheet['facts'])} facts, about {len(sheet['text']) // 4} tokens")
-
-    print("\nSample facts")
-    for fact in sheet["facts"][:2] + sheet["facts"][-2:]:
-        print(fact)
+    result = generate_report(sheet)
+    print(result["text"])
+    if result["stop_reason"] == "max_tokens":
+        print("\nWARNING: the report was cut off before it finished.")
+    print(
+        f"\nTokens used: {result['input_tokens']} in, {result['output_tokens']} out"
+        f"\nCost: ${result['cost']:.4f}"
+    )
