@@ -70,3 +70,16 @@ def build_user_prompt(sheet):
         "following your instructions. Use the Observations section for any highs, "
         "lows, streaks or comparisons."
     )
+
+def build_correction_prompt(sheet, previous_report, problems):
+    """Ask Claude to fix only the problems the validator found."""
+    issues = "\n".join(f"- {problem}" for problem in problems)
+    return (
+        build_user_prompt(sheet)
+        + "\n\nA previous draft is below. An automated checker found these problems:\n"
+        + issues
+        + f"\n\n<previous_draft>\n{previous_report}\n</previous_draft>\n\n"
+        "Rewrite the full report, fixing only these problems. Replace each flagged "
+        "figure with the correct figure from the fact sheet, or remove it and make the "
+        "point in words. Keep everything else the same."
+    )

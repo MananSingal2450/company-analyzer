@@ -1,6 +1,7 @@
 import pandas as pd
 from llm import ask_claude
-from prompts import SYSTEM_PROMPT, build_user_prompt
+from prompts import SYSTEM_PROMPT, build_correction_prompt, build_user_prompt
+from validator import print_validation, validate_report
 from formatting import format_value, label
 from ratios import RATIO_KINDS, RATIOS, add_total_debt
 
@@ -330,13 +331,23 @@ def build_fact_sheet(company, table, ratios):
         "text": render_fact_sheet(company, data, change_facts, observations),
     }
 
-def generate_report(sheet):
-    """Send the fact sheet to Claude and return the report with usage and cost."""
-    return ask_claude(
-        build_user_prompt(sheet),
-        system=SYSTEM_PROMPT,
-        max_tokens=8000,
-    )
+def generate_verified_report(sheet, max_attempts=2):
+    """Generate a report, check it, and retry once with feedback if it fails."""
+    prompt = build_user_prompt(sheet)
+    totals = {"input_tokens": 0, "output_tokens": 0, "cost": 0.0}
+
+    for attempt in range(1, max_attempts + 1):
+        result = ask_claude(prompt, system=SYSTEM_PROMPT, max_tokens=8000)
+        for key in totals:
+            totals[key] += result[key]
+
+        check = validate_report(result["text"], sheet, result["stop_reason"])
+        if check["passed"] or attempt == max_attempts:
+            break
+
+        prompt = build_correction_prompt(sheet, result["text"], check["errors"])
+
+    return {"text": result["text"], "validation": check, "attempts": attempt, **totals}
 
 if __name__ == "__main__":
     import sys
@@ -350,11 +361,11 @@ if __name__ == "__main__":
     ratios = calculate_ratios(table, company["industry"])
     sheet = build_fact_sheet(company, table, ratios)
 
-    result = generate_report(sheet)
+    result = generate_verified_report(sheet)
     print(result["text"])
-    if result["stop_reason"] == "max_tokens":
-        print("\nWARNING: the report was cut off before it finished.")
+    print_validation(result["validation"])
     print(
+        f"\nAttempts: {result['attempts']}"
         f"\nTokens used: {result['input_tokens']} in, {result['output_tokens']} out"
         f"\nCost: ${result['cost']:.4f}"
     )
