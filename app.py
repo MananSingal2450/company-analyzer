@@ -2,7 +2,7 @@ import anthropic
 import requests
 import streamlit as st
 
-from database import load_report, spent_today
+from database import create_tables, load_report, spent_today
 from formatting import format_value, label
 from industries import UnsupportedIndustryError
 from pipeline import get_financials
@@ -10,7 +10,7 @@ from ratios import RATIO_KINDS, RATIOS, calculate_ratios, format_ratios
 from report import SpendingLimitError, build_fact_sheet, daily_limit, get_report, report_key
 
 st.set_page_config(page_title="Company Analyzer", page_icon="📊", layout="wide")
-
+create_tables()
 
 
 
