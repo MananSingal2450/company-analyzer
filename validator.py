@@ -30,7 +30,8 @@ DIRECTION_SIGN = re.compile(
 CLAIM_WORDS = re.compile(
     r"\b(highest|lowest|peak\w*|record|every|each of|all-time|first time|"
     r"no longer|steadily|consistently|straight|exceed\w*|outpac\w*|"
-    r"doubl\w*|halv\w*|tripl\w*|across the board|as a whole)\b",
+    r"doubl\w*|halv\w*|tripl\w*|across the board|as a whole|"
+    r"stabiliz\w*|trough|recover\w*|rebound\w*|turnaround)\b",
     re.IGNORECASE,
 )
 

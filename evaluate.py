@@ -1,3 +1,4 @@
+from llm import MODEL
 import sys
 from pathlib import Path
 
@@ -10,6 +11,7 @@ REPORT_DIR = Path("data/reports")
 
 
 def main():
+    print(f"Model: {MODEL}\n")
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     total_cost = 0.0
     passed = 0
@@ -22,7 +24,7 @@ def main():
         result = generate_verified_report(sheet)
         check = result["validation"]
 
-        (REPORT_DIR / f"{ticker}.md").write_text(result["text"])
+        (REPORT_DIR / f"{ticker}_{MODEL}.md").write_text(result["text"])
         total_cost += result["cost"]
         passed += check["passed"]
 

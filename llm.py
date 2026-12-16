@@ -2,7 +2,7 @@ import anthropic
 
 from config import get_secret
 
-MODEL = "claude-sonnet-5-5"
+MODEL = get_secret("CLAUDE_MODEL", default="claude-sonnet-5-5")
 
 # Dollars per million tokens for each model
 PRICES = {
