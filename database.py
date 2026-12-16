@@ -1,8 +1,8 @@
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timedelta
 from pathlib import Path
-
+import json
+from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 DB_PATH = Path("data/company_analyzer.db")
@@ -42,6 +42,26 @@ def create_tables():
                 value REAL,
                 PRIMARY KEY (ticker, period_end, line_item),
                 FOREIGN KEY (ticker) REFERENCES companies (ticker)
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ticker TEXT NOT NULL,
+                report_key TEXT NOT NULL,
+                model TEXT NOT NULL,
+                text TEXT NOT NULL,
+                passed INTEGER NOT NULL,
+                figures_checked INTEGER,
+                figures_verified INTEGER,
+                errors TEXT,
+                warnings TEXT,
+                claims TEXT,
+                attempts INTEGER,
+                input_tokens INTEGER,
+                output_tokens INTEGER,
+                cost REAL NOT NULL,
+                created_at TEXT NOT NULL
             )
         """)
 
@@ -110,3 +130,72 @@ def is_stale(company, max_age_days=7):
     """Return True if a company's data is older than max_age_days."""
     last_updated = datetime.fromisoformat(company["last_updated"])
     return datetime.now() - last_updated > timedelta(days=max_age_days)
+
+def save_report(ticker, report_key, model, result):
+    """Save a generated report along with its validation and cost."""
+    check = result["validation"]
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO reports (
+                ticker, report_key, model, text, passed, figures_checked,
+                figures_verified, errors, warnings, claims, attempts,
+                input_tokens, output_tokens, cost, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                ticker,
+                report_key,
+                model,
+                result["text"],
+                int(check["passed"]),
+                check["figures_checked"],
+                check["figures_verified"],
+                json.dumps(check["errors"]),
+                json.dumps(check["warnings"]),
+                json.dumps(check["claims"]),
+                result["attempts"],
+                result["input_tokens"],
+                result["output_tokens"],
+                result["cost"],
+                now,
+            ),
+        )
+
+
+def load_report(ticker, report_key):
+    """Return the newest saved report matching this fingerprint, or None."""
+    with get_connection() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            """
+            SELECT * FROM reports
+            WHERE ticker = ? AND report_key = ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            """,
+            (ticker, report_key),
+        ).fetchone()
+
+    if row is None:
+        return None
+
+    report = dict(row)
+    report["passed"] = bool(report["passed"])
+    for field in ("errors", "warnings", "claims"):
+        report[field] = json.loads(report[field])
+    return report
+
+
+def spent_today():
+    """Total AI cost of reports generated since midnight UTC today."""
+    today = datetime.now(timezone.utc).date().isoformat()
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(cost), 0) FROM reports WHERE created_at >= ?",
+            (today,),
+        ).fetchone()
+    return row[0]

@@ -1,9 +1,21 @@
+import hashlib
+
 import pandas as pd
-from llm import ask_claude
-from prompts import SYSTEM_PROMPT, build_correction_prompt, build_user_prompt
-from validator import print_validation, validate_report
+
+from config import get_secret
+from database import create_tables, load_report, save_report, spent_today
 from formatting import format_value, label
+from llm import MODEL, ask_claude
+from prompts import SYSTEM_PROMPT, build_correction_prompt, build_user_prompt
 from ratios import RATIO_KINDS, RATIOS, add_total_debt
+from validator import print_validation, validate_report
+
+# Set aside enough for a worst-case report (with a retry) before starting one
+MAX_COST_PER_REPORT = 0.15
+
+
+class SpendingLimitError(Exception):
+    """Raised when a new report could push today's AI spending over the limit."""
 
 # Line items to show, grouped like financial statements
 LINE_ITEM_GROUPS = {
@@ -349,8 +361,40 @@ def generate_verified_report(sheet, max_attempts=2):
 
     return {"text": result["text"], "validation": check, "attempts": attempt, **totals}
 
+def daily_limit():
+    """The most the app may spend on AI reports per day, in dollars."""
+    return float(get_secret("AI_DAILY_LIMIT", default="1.00"))
+
+
+def report_key(sheet):
+    """A fingerprint of everything that shapes a report."""
+    raw = MODEL + SYSTEM_PROMPT + sheet["text"]
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def get_report(sheet, force_new=False):
+    """Return a saved report if one matches, otherwise generate and save a new one."""
+    create_tables()
+    key = report_key(sheet)
+
+    if not force_new:
+        saved = load_report(sheet["ticker"], key)
+        if saved:
+            return saved, "saved"
+
+    limit = daily_limit()
+    if spent_today() + MAX_COST_PER_REPORT > limit:
+        raise SpendingLimitError(
+            f"The daily AI budget of ${limit:.2f} has been reached. Try again tomorrow."
+        )
+
+    result = generate_verified_report(sheet)
+    save_report(sheet["ticker"], key, MODEL, result)
+    return load_report(sheet["ticker"], key), "new"
+
 if __name__ == "__main__":
     import sys
+    import time
 
     from pipeline import get_financials
     from ratios import calculate_ratios
@@ -358,14 +402,17 @@ if __name__ == "__main__":
     ticker = sys.argv[1] if len(sys.argv) > 1 else "AAPL"
 
     company, table, source = get_financials(ticker)
-    ratios = calculate_ratios(table, company["industry"])
-    sheet = build_fact_sheet(company, table, ratios)
+    sheet = build_fact_sheet(company, table, calculate_ratios(table, company["industry"]))
 
-    result = generate_verified_report(sheet)
-    print(result["text"])
-    print_validation(result["validation"])
-    print(
-        f"\nAttempts: {result['attempts']}"
-        f"\nTokens used: {result['input_tokens']} in, {result['output_tokens']} out"
-        f"\nCost: ${result['cost']:.4f}"
-    )
+    for attempt in [1, 2]:
+        start = time.time()
+        report, source = get_report(sheet)
+        seconds = time.time() - start
+        print(
+            f"Attempt {attempt}: {source} report in {seconds:.1f}s "
+            f"(originally cost ${report['cost']:.4f})"
+        )
+
+    print(f"\nFingerprint: {report_key(sheet)}")
+    print(f"Spent today: ${spent_today():.4f} of ${daily_limit():.2f} limit")
+    print(f"\n{report['text'][:300]}...")
