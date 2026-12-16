@@ -9,6 +9,7 @@ LABEL_OVERRIDES = {
     "fcf_margin": "FCF Margin",
     "debt_to_equity": "Debt to Equity",
     "liabilities_to_assets": "Liabilities to Assets",
+    "depreciation_amortization": "D&A",
 }
 
 

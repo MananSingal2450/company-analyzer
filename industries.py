@@ -24,6 +24,18 @@ STANDARD_TAGS = {
     "long_term_debt": ["LongTermDebtNoncurrent", "LongTermDebt"],
     "short_term_debt": ["LongTermDebtCurrent"],
     "short_term_borrowings": ["CommercialPaper", "ShortTermBorrowings"],
+    "interest_expense": [
+        "InterestExpense",
+        "InterestExpenseNonoperating",
+        "InterestExpenseDebt",
+        "InterestAndDebtExpense",
+    ],
+    "depreciation_amortization": [
+        "DepreciationDepletionAndAmortization",
+        "DepreciationAndAmortization",
+        "DepreciationAmortizationAndAccretionNet",
+    ],
+    "retained_earnings": ["RetainedEarningsAccumulatedDeficit"],
 }
 
 STANDARD_INSTANT_ITEMS = {
@@ -36,6 +48,7 @@ STANDARD_INSTANT_ITEMS = {
     "long_term_debt",
     "short_term_debt",
     "short_term_borrowings",
+    "retained_earnings",
 }
 
 # Every industry the app knows about. To add banks later, fill in
