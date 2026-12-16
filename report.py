@@ -177,17 +177,22 @@ def describe_extremes(data, name):
     if len(series) < 3:
         return None
 
+    # When every value is negative, like a company's losses, "highest" reads
+    # strangely, so describe it as least or most negative instead
+    all_negative = (series < 0).all()
+    high = "least negative" if all_negative else "highest"
+    low = "most negative" if all_negative else "lowest"
+
     latest = series.index[-1]
     item = label(name)
     if series.idxmax() == latest:
-        return f"{item} in {fiscal_year(latest)} was the highest of the period."
+        return f"{item} in {fiscal_year(latest)} was the {high} of the period."
     if series.idxmin() == latest:
-        return f"{item} in {fiscal_year(latest)} was the lowest of the period."
+        return f"{item} in {fiscal_year(latest)} was the {low} of the period."
     return (
-        f"{item} was highest in {fiscal_year(series.idxmax())} "
-        f"and lowest in {fiscal_year(series.idxmin())}."
+        f"{item} was {high} in {fiscal_year(series.idxmax())} "
+        f"and {low} in {fiscal_year(series.idxmin())}."
     )
-
 
 def describe_streak(data, name):
     """Say if an item moved the same direction for several years in a row."""
@@ -347,6 +352,7 @@ def generate_verified_report(sheet, max_attempts=2):
     """Generate a report, check it, and retry once with feedback if it fails."""
     prompt = build_user_prompt(sheet)
     totals = {"input_tokens": 0, "output_tokens": 0, "cost": 0.0}
+    history = []
 
     for attempt in range(1, max_attempts + 1):
         result = ask_claude(prompt, system=SYSTEM_PROMPT, max_tokens=8000)
@@ -354,12 +360,22 @@ def generate_verified_report(sheet, max_attempts=2):
             totals[key] += result[key]
 
         check = validate_report(result["text"], sheet, result["stop_reason"])
+        history.append(
+            {"attempt": attempt, "passed": check["passed"], "errors": check["errors"]}
+        )
+
         if check["passed"] or attempt == max_attempts:
             break
 
         prompt = build_correction_prompt(sheet, result["text"], check["errors"])
 
-    return {"text": result["text"], "validation": check, "attempts": attempt, **totals}
+    return {
+        "text": result["text"],
+        "validation": check,
+        "attempts": attempt,
+        "history": history,
+        **totals,
+    }
 
 def daily_limit():
     """The most the app may spend on AI reports per day, in dollars."""

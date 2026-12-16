@@ -16,7 +16,10 @@ STANDARD_TAGS = {
     "current_assets": ["AssetsCurrent"],
     "total_liabilities": ["Liabilities"],
     "current_liabilities": ["LiabilitiesCurrent"],
-    "equity": ["StockholdersEquity"],
+    "equity": [
+        "StockholdersEquity",
+        "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+        ],
     "cash": ["CashAndCashEquivalentsAtCarryingValue"],
     "long_term_debt": ["LongTermDebtNoncurrent", "LongTermDebt"],
     "short_term_debt": ["LongTermDebtCurrent"],
